@@ -611,4 +611,60 @@ class CodeSystemFhirMapperSpec extends Specification {
     def concept = cs.concepts.find { it.code == code }
     concept?.versions?.first()?.designations?.find { it.name == value }?.designationType
   }
+
+  // ---- nesting size guard: a nested shape must not build a LOINC-sized tree in memory ----
+
+  def "nested falls back to flat when one top-level concept would hold more than #limit concepts"() {
+    given: "the DAG with nested asked for explicitly: panel-a nests itself + the analyte = 2 nodes"
+    conceptService.load(_, _) >> Optional.empty()
+    codeSystemService.query(_) >> new QueryResult<CodeSystem>([])
+    def (cs, version) = hierarchicalCodeSystem("part-of", [new EntityProperty().setName("partOf").setType(EntityPropertyType.code)])
+    version.setHierarchyShape("nested")
+    mapper.maxNestedSubtreeNodes = limit
+
+    when:
+    def exported = mapper.toFhir(cs, version, null)
+
+    then: "the resource announces the shape it was really written in"
+    shapeOf(exported) == shape
+    allOf(exported.concept).size() == nodes
+
+    where:
+    limit | shape    | nodes
+    2     | "nested" | 4     // exactly at the limit still nests
+    1     | "flat"   | 3     // one over: each code once, hierarchy kept in parent properties
+  }
+
+  def "the guard counts paths without walking them, so an exploding DAG is refused quickly"() {
+    given: "40 levels of 2 concepts, each the child of BOTH concepts above it: 2^40 root-to-leaf paths"
+    conceptService.load(_, _) >> Optional.empty()
+    codeSystemService.query(_) >> new QueryResult<CodeSystem>([])
+    def cs = new CodeSystem().setId("ladder").setUri("http://example.org/ladder").setName("ladder")
+        .setTitle(new LocalizedName([en: "ladder"])).setContent("complete").setHierarchyMeaning("is-a")
+    def entities = []
+    long id = 1
+    def previous = []
+    40.times { level ->
+      def current = (0..1).collect { i ->
+        def e = new CodeSystemEntityVersion().setId(id++).setCode("c${level}-${i}")
+        e.setAssociations(previous.collect { p ->
+          new CodeSystemAssociation().setAssociationType("is-a").setSourceId(e.id).setTargetId(p.id).setTargetCode(p.code)
+        })
+        e
+      }
+      entities.addAll(current)
+      previous = current
+    }
+    def version = new CodeSystemVersion().setVersion("1.0.0").setPreferredLanguage("en")
+        .setReleaseDate(LocalDate.parse("2026-03-18")).setStatus(PublicationStatus.draft)
+        .setConceptsTotal(entities.size()).setEntities(entities).setHierarchyShape("nested")
+
+    when: "the unguarded walk would build ~2^41 nodes; the default limit applies"
+    def exported = mapper.toFhir(cs, version, null)
+
+    then: "flat, each of the 80 codes exactly once"
+    shapeOf(exported) == "flat"
+    exported.concept.size() == 80
+    exported.concept.every { it.concept == null }
+  }
 }

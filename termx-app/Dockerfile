@@ -38,6 +38,8 @@ ENV PR_NUMBER=$PR_NUMBER
 # brings it back clean within seconds. HeapDumpOnOutOfMemoryError leaves a
 # postmortem .hprof in /app/logs (volume-mounted in production) so the next
 # incident can be diagnosed without re-OOMing the container to capture a dump.
+# Each dump is heap-sized; entrypoint.sh keeps only the newest HEAP_DUMP_KEEP (default 1) on every
+# start, so a crash loop cannot fill the disk.
 #
 # /app/logs is the standard volume-mount path the deploy compose files
 # already export to /opt/.../logs on the host, so dumps survive container

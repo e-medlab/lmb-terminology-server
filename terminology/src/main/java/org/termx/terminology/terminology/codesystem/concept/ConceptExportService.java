@@ -10,6 +10,7 @@ import org.termx.sys.lorque.LorqueProcess;
 import org.termx.sys.lorque.ProcessResult;
 import org.termx.terminology.ApiError;
 import org.termx.terminology.terminology.codesystem.CodeSystemService;
+import org.termx.terminology.terminology.codesystem.CodeSystemSizeGuard;
 import org.termx.ts.PublicationStatus;
 import org.termx.ts.codesystem.CodeSystem;
 import org.termx.ts.codesystem.CodeSystemEntityVersion;
@@ -43,6 +44,7 @@ public class ConceptExportService {
   private final ConceptService conceptService;
   private final CodeSystemService codeSystemService;
   private final LorqueProcessService lorqueProcessService;
+  private final CodeSystemSizeGuard sizeGuard;
 
   private final static String process = "cs-concept-export";
 
@@ -69,6 +71,9 @@ public class ConceptExportService {
     log.debug("EXPORT DEBUG: CodeSystem loaded - ID: {}, Name: {}, Title: {}", 
         codeSystem.getId(), codeSystem.getName(), codeSystem.getTitle());
     
+    // Every concept, every row and the whole file are held at once: count before loading, not after.
+    Integer total = conceptService.query(new ConceptQueryParams().setCodeSystem(codeSystemId).setCodeSystemVersion(version).limit(0)).getMeta().getTotal();
+    sizeGuard.requireInlineable("Concept " + format + " export", codeSystemId, version, total);
     List<Concept> concepts = conceptService.query(new ConceptQueryParams().setCodeSystem(codeSystemId).setCodeSystemVersion(version).all()).getData();
     log.debug("EXPORT DEBUG: Loaded {} concepts from database", concepts.size());
 

@@ -9,6 +9,7 @@ import org.termx.core.sys.provenance.Provenance;
 import org.termx.core.sys.provenance.ProvenanceService;
 import org.termx.terminology.fhir.codesystem.CodeSystemFhirMapper;
 import org.termx.terminology.terminology.codesystem.CodeSystemService;
+import org.termx.terminology.terminology.codesystem.CodeSystemSizeGuard;
 import org.termx.terminology.terminology.codesystem.entity.CodeSystemEntityVersionService;
 import org.termx.terminology.terminology.codesystem.version.CodeSystemVersionService;
 import org.termx.ts.codesystem.CodeSystem;
@@ -28,6 +29,7 @@ public class ResourceContentCodeSystemVersionFhirProvider implements ResourceCon
   private final CodeSystemEntityVersionService codeSystemEntityVersionService;
   private final ProvenanceService provenanceService;
   private final CodeSystemFhirMapper mapper;
+  private final CodeSystemSizeGuard sizeGuard;
 
   @Override
   public String getResourceType() {
@@ -53,6 +55,10 @@ public class ResourceContentCodeSystemVersionFhirProvider implements ResourceCon
   }
 
   public List<ResourceContent> getContent(CodeSystem cs, CodeSystemVersion csv) {
+    // The whole version becomes one String (several, briefly): count before loading, not after.
+    Integer total = codeSystemEntityVersionService.query(new CodeSystemEntityVersionQueryParams()
+        .setCodeSystemVersionId(csv.getId()).limit(0)).getMeta().getTotal();
+    sizeGuard.requireInlineable("CodeSystem FHIR export", cs.getId(), csv.getVersion(), total);
     List<Provenance> provenances = provenanceService.find("CodeSystemVersion|" + csv.getId());
     csv.setEntities(codeSystemEntityVersionService.query(new CodeSystemEntityVersionQueryParams()
         .setCodeSystemVersionId(csv.getId())

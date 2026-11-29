@@ -106,6 +106,11 @@ public class CodeSystemFhirMapper extends BaseFhirMapper {
   // The two shapes a version's hierarchy can be written in; see resolveHierarchyShape.
   private static final String SHAPE_NESTED = "nested";
   private static final String SHAPE_FLAT = "flat";
+  // Most concepts `nested` may put under one top-level concept before the version is written flat
+  // instead; see nestingExceedsLimit. The largest real subtrees measured were LOINC ~181k-185k
+  // (must not nest), ICD-10 24,410 and everything else under 3,000 (all still nest).
+  static final int DEFAULT_MAX_NESTED_SUBTREE_NODES = 50_000;
+  private int maxNestedSubtreeNodes = DEFAULT_MAX_NESTED_SUBTREE_NODES;
   // Stated on the resource so a consumer — the importer below included — knows which shape it got
   // rather than having to guess from whether it happens to see nesting or parent properties.
   private static final String HIERARCHY_SHAPE_EXTENSION_URL = "https://termx.org/fhir/StructureDefinition/codesystem-hierarchy-shape";
@@ -296,6 +301,9 @@ public class CodeSystemFhirMapper extends BaseFhirMapper {
     // parent, breaking CSD-1 ("all the codes SHALL be unique"), contradicting `count` (always the
     // distinct total) and getting the resource rejected by current HAPI.
     String hierarchyShape = resolveHierarchyShape(codeSystem, version, parentMap);
+    if (SHAPE_NESTED.equals(hierarchyShape) && nestingExceedsLimit(codeSystem, version, childMap)) {
+      hierarchyShape = SHAPE_FLAT;
+    }
     fhirCodeSystem.addExtension(new Extension(HIERARCHY_SHAPE_EXTENSION_URL).setValueCode(hierarchyShape));
     boolean nested = SHAPE_NESTED.equals(hierarchyShape);
     fhirCodeSystem.setConcept(version.getEntities() == null ? null : version.getEntities().stream()
@@ -330,6 +338,64 @@ public class CodeSystemFhirMapper extends BaseFhirMapper {
       return SHAPE_FLAT;
     }
     return parentMap.values().stream().allMatch(parents -> parents.size() <= 1) ? SHAPE_NESTED : SHAPE_FLAT;
+  }
+
+  /**
+   * Whether writing this version {@code nested} would put more than {@link #maxNestedSubtreeNodes}
+   * concepts under one top-level concept. If so, the caller writes it {@code flat}.
+   *
+   * <p>Nesting copies a concept and its whole subtree under EVERY parent, so its output grows with
+   * the number of paths, not the number of concepts. On a multi-parent hierarchy the size of LOINC,
+   * that is hundreds of thousands of nodes under a handful of roots, all built in memory and then
+   * written as one String. That is how a nested LOINC took another terminology server down (out of
+   * memory about once a minute, a heap dump each time). Flat carries the same hierarchy, each
+   * concept once, in parent properties, so falling back loses nothing. The resource announces the
+   * shape it was actually written in.
+   *
+   * <p>The count is memoised per concept and capped just over the limit, so the check itself stays
+   * linear and cannot overflow on a hierarchy whose path count explodes.
+   */
+  private boolean nestingExceedsLimit(CodeSystem codeSystem, CodeSystemVersion version, Map<Long, List<CodeSystemEntityVersion>> childMap) {
+    if (codeSystem.getHierarchyMeaning() == null || version.getEntities() == null || childMap.isEmpty()) {
+      return false; // nothing nests: every concept is a root without children
+    }
+    Map<Long, Long> memo = new HashMap<>();
+    for (CodeSystemEntityVersion e : version.getEntities()) {
+      if (!isRoot(e, codeSystem.getHierarchyMeaning())) {
+        continue;
+      }
+      long nodes = nestedNodeCount(e.getId(), childMap, memo, new HashSet<>(), maxNestedSubtreeNodes);
+      if (nodes > maxNestedSubtreeNodes) {
+        log.warn("CodeSystem {} version {}: nesting would put more than {} concepts under '{}' — writing it flat instead.",
+            codeSystem.getId(), version.getVersion(), maxNestedSubtreeNodes, e.getCode());
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /** Nodes the nested walk would emit for {@code id} and everything under it, capped at {@code limit + 1}. */
+  private static long nestedNodeCount(Long id, Map<Long, List<CodeSystemEntityVersion>> childMap, Map<Long, Long> memo,
+                                      Set<Long> path, long limit) {
+    Long known = memo.get(id);
+    if (known != null) {
+      return known;
+    }
+    path.add(id);
+    long nodes = 1;
+    for (CodeSystemEntityVersion child : childMap.getOrDefault(id, List.of())) {
+      if (path.contains(child.getId())) {
+        continue; // a cycle: the walk skips it too (see toFhirConcepts)
+      }
+      nodes += nestedNodeCount(child.getId(), childMap, memo, path, limit);
+      if (nodes > limit) {
+        break;
+      }
+    }
+    path.remove(id);
+    nodes = Math.min(nodes, limit + 1);
+    memo.put(id, nodes);
+    return nodes;
   }
 
   private boolean isRoot(CodeSystemEntityVersion version, String hierarchyMeaning) {
