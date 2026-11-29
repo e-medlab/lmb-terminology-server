@@ -159,9 +159,10 @@ jobs:
           docker run --rm --entrypoint /bin/sh smoke-test:local -c 'test -x /entrypoint.sh'
           echo "=== Container init must reach CMD through the entrypoint ==="
           docker run --rm smoke-test:local /bin/sh -c 'echo entrypoint-chain-ok'
-          echo "=== CVE-2026-114938 workaround: Base64 intrinsic must be off ==="
-          docker run --rm --entrypoint /bin/sh smoke-test:local -c 'java -XX:+PrintFlagsFinal -version 2>/dev/null' \
-            | grep -E 'UseBASE64Intrinsics +=  *false'
+          echo "=== CVE-2026-114938 (Java4Shell): the JDK must be 25.0.5.1 or later ==="
+          jdk="$(docker run --rm --entrypoint /bin/sh smoke-test:local -c 'java -version 2>&1' | sed -n 's/.*version "\([^"]*\)".*/\1/p' | head -1)"
+          echo "JDK $jdk"
+          [ "$(printf '%s\n' 25.0.5.1 "$jdk" | sort -V | head -1)" = 25.0.5.1 ]
 
       - name: Build and push
         uses: docker/build-push-action@v6
