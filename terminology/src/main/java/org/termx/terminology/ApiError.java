@@ -106,7 +106,8 @@ public enum ApiError {
   TE806("TE806", "FHIR TO FSH converter not provided"),
   TE807("TE807", "'{{format}}' is not supported."),
   TE808("TE808", "Export failed: at least one designation is missing from export output. CodeSystem: {{codeSystemId}}, Description: {{description}}, Missing designations: {{missingDesignations}}"),
-  TE809("TE809", "Concept '{{concept}}' property '{{property}}' is missing a value.");
+  TE809("TE809", "Concept '{{concept}}' property '{{property}}' is missing a value."),
+  TE810("TE810", "{{operation}} refused: CodeSystem {{codeSystem}} version {{version}} has {{total}} concepts, more than the {{limit}} this server builds in memory in one piece. Page through the concepts or $expand instead, or raise termx.fhir.codesystem.read.max-inline-entities together with the heap.");
   @Getter
   private String code;
   @Getter

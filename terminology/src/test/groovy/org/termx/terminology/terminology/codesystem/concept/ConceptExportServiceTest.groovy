@@ -1,7 +1,10 @@
 package org.termx.terminology.terminology.codesystem.concept
 
 import org.termx.core.sys.lorque.LorqueProcessService
+import com.kodality.commons.exception.ApiClientException
+import com.kodality.commons.model.QueryResult
 import org.termx.terminology.terminology.codesystem.CodeSystemService
+import org.termx.terminology.terminology.codesystem.CodeSystemSizeGuard
 import org.termx.ts.PublicationStatus
 import org.termx.ts.codesystem.CodeSystem
 import org.termx.ts.codesystem.CodeSystemEntityVersion
@@ -25,7 +28,25 @@ class ConceptExportServiceTest extends Specification {
   def codeSystemService = Mock(CodeSystemService)
   def lorqueProcessService = Mock(LorqueProcessService)
   
-  def service = new ConceptExportService(conceptService, codeSystemService, lorqueProcessService)
+  def sizeGuard = new CodeSystemSizeGuard(3)
+
+  def service = new ConceptExportService(conceptService, codeSystemService, lorqueProcessService, sizeGuard)
+
+  def "a version over the inline limit is refused before a single concept is loaded"() {
+    given: "4 concepts against a limit of 3"
+    codeSystemService.load("big") >> Optional.of(new CodeSystem().setId("big"))
+    def counted = new QueryResult<Concept>([])
+    counted.getMeta().setTotal(4)
+
+    when:
+    service.composeResult("big", "1.0.0", "csv")
+
+    then: "only the count query runs: the full load is never issued"
+    1 * conceptService.query({ ConceptQueryParams p -> p.limit == 0 }) >> counted
+    0 * conceptService.query({ ConceptQueryParams p -> p.limit != 0 })
+    def e = thrown(ApiClientException)
+    e.issues*.code == ["TE810"]
+  }
   
   def "should include designation columns in export headers"() {
     given: "a code system with concepts that have designations"
