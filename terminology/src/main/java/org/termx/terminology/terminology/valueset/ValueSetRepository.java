@@ -9,6 +9,7 @@ import com.kodality.commons.model.Identifier;
 import com.kodality.commons.model.QueryResult;
 import com.kodality.commons.util.JsonUtil;
 import com.kodality.commons.util.PipeUtil;
+import org.termx.core.utils.LangTagUtil;
 import org.termx.ts.ConfigurationAttribute;
 import org.termx.ts.ContactDetail;
 import org.termx.ts.OtherTitle;
@@ -216,7 +217,7 @@ public class ValueSetRepository extends BaseRepository {
         Ordering.description, "description"
     ));
     if (StringUtils.isNotEmpty(lang)) {
-      sortMap.put(Ordering.name, "vs.title ->> '" + lang + "'");
+      sortMap.put(Ordering.name, "vs.title ->> '" + LangTagUtil.requireLangTag(lang) + "'");
     }
     return sortMap;
   }

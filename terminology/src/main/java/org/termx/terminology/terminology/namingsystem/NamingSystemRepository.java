@@ -5,6 +5,7 @@ import com.kodality.commons.db.repo.BaseRepository;
 import com.kodality.commons.db.sql.SaveSqlBuilder;
 import com.kodality.commons.db.sql.SqlBuilder;
 import com.kodality.commons.model.QueryResult;
+import org.termx.core.utils.LangTagUtil;
 import org.termx.ts.PublicationStatus;
 import org.termx.ts.namingsystem.NamingSystem;
 import org.termx.ts.namingsystem.NamingSystemQueryParams;
@@ -106,7 +107,7 @@ public class NamingSystemRepository extends BaseRepository {
         Ordering.status, "status"
     ));
     if (StringUtils.isNotEmpty(lang)) {
-      sortMap.put(Ordering.name, "ns.names ->> '" + lang + "'");
+      sortMap.put(Ordering.name, "ns.names ->> '" + LangTagUtil.requireLangTag(lang) + "'");
     }
     return sortMap;
   }
