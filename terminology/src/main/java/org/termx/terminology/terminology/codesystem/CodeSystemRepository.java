@@ -9,6 +9,7 @@ import com.kodality.commons.model.Identifier;
 import com.kodality.commons.model.QueryResult;
 import com.kodality.commons.util.JsonUtil;
 import com.kodality.commons.util.PipeUtil;
+import org.termx.core.utils.LangTagUtil;
 import org.termx.ts.CaseSignificance;
 import org.termx.ts.ConfigurationAttribute;
 import org.termx.ts.ContactDetail;
@@ -246,7 +247,7 @@ public class CodeSystemRepository extends BaseRepository {
         Ordering.name, "cs.name"
     ));
     if (StringUtils.isNotEmpty(lang)) {
-      sortMap.put(Ordering.description, "cs.description ->> '" + lang + "'");
+      sortMap.put(Ordering.description, "cs.description ->> '" + LangTagUtil.requireLangTag(lang) + "'");
     }
     return sortMap;
   }
